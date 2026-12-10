@@ -1,4 +1,4 @@
-import { holders, indexed } from './network.js';
+import { facilityOf, holders } from './network.js';
 import { overview, restrictions } from './status.js';
 import { member } from '../repair/rules.js';
 
@@ -13,8 +13,8 @@ export function agenda(state,actor,day) {
       blockers:row.blockers.map(item => item.id),
     }));
   const toCheck = Object.values(state.cases).filter(row => row.phase !== 'closed'
-    && indexed[row.reach].village === village).map(work => ({
-    case:work.id,name:indexed[work.reach].name,phase:work.phase,
+    && facilityOf(state, row.reach)?.village === village).map(work => ({
+    case:work.id,name:facilityOf(state, work.reach)?.name ?? work.reach,phase:work.phase,
     remaining:work.deadline === null ? null : work.deadline-day,
     current:work.caretaker === actor && work.phase === 'assigned',
     obstructed:restrictions(state,work.reach).some(row => row.id !== work.id),

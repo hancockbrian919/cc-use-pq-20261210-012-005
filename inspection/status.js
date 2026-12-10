@@ -1,7 +1,7 @@
-import { chain, clocks, issues, reaches } from './network.js';
+import { activeFacilities, chainAt, chainOf, clocks, issues } from './network.js';
 
-export function restrictions(state, id) {
-  const ids = new Set([id, ...chain(id)]);
+export function restrictions(state, id, version = Infinity) {
+  const ids = new Set([id, ...(version === Infinity ? chainOf(state, id) : chainAt(state, id, version))]);
   return Object.values(state.cases)
     .filter(work => ids.has(work.reach) && work.phase !== 'closed' && issues[work.issue].interrupts)
     .map(work => ({ id: work.id, reach: work.reach, phase: work.phase }));
@@ -23,10 +23,12 @@ export function cadence(state, reach, level, day) {
   return { state: record.finding === 'clear' ? 'clear' : 'flagged', period, since: period * span, current: record };
 }
 
-export function overview(state, village, level, day) {
-  return reaches.filter(reach => !village || reach.village === village).map(reach => ({
-    ...reach, ...cadence(state, reach, level, day), blockers: restrictions(state, reach.id),
-  }));
+/* 默认按现行设施；传 version 时按该证据版本仍在用的设施回看。 */
+export function overview(state, village, level, day, version = Infinity) {
+  const rows = activeFacilities(state, version).filter(reach => !village || reach.village === village)
+    .map(reach => ({ ...reach, ...cadence(state, reach, level, day),
+      blockers: restrictions(state, reach.id) }));
+  return rows;
 }
 
 export function breakdown(rows) {

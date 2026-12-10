@@ -21,7 +21,14 @@ export function openBook(path) {
   const set = db.prepare('UPDATE workbook SET state=? WHERE id=1');
   const find = db.prepare('SELECT payload,result FROM receipts WHERE ref=?');
   const append = db.prepare('INSERT INTO receipts VALUES (?,?,?)');
-  const current = () => JSON.parse(read.get().state);
+  /* 旧账库没有接替相关字段时补齐，读取时即可按新结构回放。 */
+  const current = () => {
+    const state = JSON.parse(read.get().state);
+    for (const [key,value] of Object.entries(blank())) {
+      if (state[key] === undefined) state[key] = value;
+    }
+    return state;
+  };
   return {
     current,
     write(id, raw) {

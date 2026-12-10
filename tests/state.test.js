@@ -196,6 +196,31 @@ test('登记的字符、范围和同日修订都按公开验证', () => {
   assert.equal(next.observations['daily:D01'].seq,2);
 });
 
+test('退役接替保留原址情况，新设施另立案卷且不勾销原结论', () => {
+  let state = gate(blank());
+  state = write(state,{ action:'replace',actor:'C1',from:'D01',name:'东埂下游新闸',kind:'闸门',
+    day:0,evidence:'旧闸拆除由下游新闸接替',note:'登记接替' });
+  assert.equal(state.replacements.D01.to,'R01');
+  assert.equal(state.retired.D01.to,'R01');
+  assert.equal(state.facilities.R01.village,'东埂');
+  assert.equal(state.upstream.D02,'R01');
+  assert.equal(patrol(state,'A1').rows.some(row => row.reach === 'D01'),false);
+  /* 原址案卷仍在案，但供水阻断改由接替设施承担，不再沿退役设施传导。 */
+  assert.deepEqual(patrol(state,'A1').rows.find(row => row.reach === 'D02').blockers,[]);
+  assert.equal(state.cases.C0001.reach,'D01');
+  assert.equal(state.cases.C0001.phase,'new');
+  assert.throws(() => write(state,{ reach:'D01',reading:20 }),{ code:'missing' });
+  assert.throws(() => write(state,{ action:'assign',actor:'T1',id:'C0001',person:'A1',deadline:1 }),
+    { code:'retired' });
+  const fresh = write(state,{ reach:'R01',finding:'silt',reading:1,evidence:'新闸渠首淤积' });
+  assert.equal(fresh.cases.C0002.reach,'R01');
+  assert.equal(agenda(fresh,'A1',0).toCheck.length,2);
+  assert.equal(maintenance(fresh).villages.find(row => row.village === '东埂').facilities,4);
+  const settled = write(fresh,{ action:'settle',actor:'T1',id:'C0001',evidence:'原闸已拆除并注记' });
+  assert.equal(settled.cases.C0001.phase,'closed');
+  assert.equal(settled.cases.C0001.settled.evidence,'原闸已拆除并注记');
+});
+
 test('本岗原据授权与截止版本同时限制查询', () => {
   let day = write(blank(),{ day:2,evidence:'早段记录' });
   day = write(day,{ actor:'T1',level:'monthly',evidence:'镇级留档' });

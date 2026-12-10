@@ -5,6 +5,7 @@ export function facilityLog(model,signal) {
   const active = node('div');
   const toggle = action('查本村设施原据');
   toggle.addEventListener('click',() => {
+    /* 列表来自本次读取的村级现状：只列本岗在当前时点真正能负责的设施。 */
     const select = node('select',{ name:'reach' },model.rows.map(row =>
       node('option',{value:row.reach},row.name)));
     const out = node('div',{ 'aria-live':'polite' });
@@ -15,8 +16,10 @@ export function facilityLog(model,signal) {
       try {
         const report = await load('field-history?' + encode({ ...fields,actor:model.actor,version:model.revision }),signal);
         if (signal.aborted) return;
-        out.replaceChildren(report.page.length ? grid('本岗巡查原据',['日','结论','水位','依据'],
-          report.page.map(row => [row.day,row.outcome,row.measure,row.evidence])) : notice('该时点尚无本岗记录。'));
+        out.replaceChildren(node('p',{class:'quiet'},'设施 ' + report.reach + ' · 责任岗位 ' + (report.holder ?? '—')),
+          report.page.length ? grid('本岗巡查原据',['日','结论','水位','依据'],
+            report.page.map(row => [row.day,row.outcome,row.measure,row.evidence]))
+            : notice('该时点尚无本岗记录。'));
       } catch (error) { if (!signal.aborted) out.replaceChildren(notice(error.message,true)); }
     });
     active.replaceChildren(status,form,out);

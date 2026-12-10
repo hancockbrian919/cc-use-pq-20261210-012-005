@@ -20,6 +20,9 @@ export async function show(main, signal) {
     data.events.map(event => [event.seq,event.day,event.actor,event.label,event.note]));
   main.replaceChildren(node('h1',{},item.id + ' · ' + item.name),
     panel(node('p',{},item.village + ' · ' + item.issueLabel + ' · ' + item.status),
+      item.retired ? notice('该设施已退役，原址情况须由镇岗单独登记澄清。'
+        + (data.replacement ? '接替设施 ' + data.replacement.successor + ' 的责任岗位为 '
+          + (data.replacement.responsibility.holder ?? '—') + '。' : ''),true) : null,
       node('p',{},'首报第 ' + item.opened + ' 日 · ' + item.firstEvidence),
       item.deadline !== null ? node('p',{},'计划完修第 ' + item.deadline + ' 日') : null,
       data.live.length ? notice('另有上游故障仍在办：' + data.live.map(row => row.id).join('、'),true) : null),

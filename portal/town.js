@@ -27,11 +27,28 @@ function verifyForm(model, record, commit) {
   return form;
 }
 
+function settleForm(model, record, commit) {
+  const go = action('登记原址澄清','submit');
+  const form = node('form', {},
+    field('澄清依据',entry('evidence','',{maxlength:120})),
+    field('澄清说明',entry('note','',{maxlength:120})),go);
+  formAction(form,go,data => commit({ ...data, id:record.id, action:'settle', actor:'T1',
+    day:model.day, revision:model.revision }));
+  return form;
+}
+
 function coordination(model, commit) {
   const next = model.cases.filter(item => item.phase === 'new' || item.phase === 'test');
-  if (!next.length) return panel(node('h2',{},'待镇岗核对'),notice('当前没有待派工或复验案卷。'));
+  const retired = model.cases.filter(item => item.retired && item.phase !== 'closed');
+  if (!next.length && !retired.length) {
+    return panel(node('h2',{},'待镇岗核对'),notice('当前没有待派工或复验案卷。'));
+  }
   return panel(node('h2',{},'待镇岗核对'),
-    next.map(item => node('details', {},
+    retired.map(item => node('details', {},
+      node('summary',{},item.id + ' · ' + item.name + ' · 已退役'),
+      node('p',{},'原设施已由下游新设施接替，原址情况须单独登记澄清；新设施的检查不能代替。'),
+      settleForm(model,item,commit))),
+    next.filter(item => !item.retired).map(item => node('details', {},
       node('summary',{},item.id + ' · ' + item.name + ' · ' + item.status),
       node('p',{},item.checklist),
       item.phase === 'new' ? dispatchForm(model,item,commit) : verifyForm(model,item,commit))));

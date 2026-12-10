@@ -86,10 +86,39 @@ async function scenario(browser,mode) {
       await report(mobile,'D02','clear','此时实测二十厘米');
       await confirmed(mobile,7);
     });
+    await desk.phase('登记退役与接替',async () => {
+      await town.goto(origin + '/audit');
+      await town.getByRole('link',{name:'S001'}).click();
+      await town.getByRole('table',{name:'抽查席位'}).waitFor();
+      await town.getByLabel('退役设施').selectOption('D02');
+      await town.getByLabel('接替设施名称').fill('北田新斗渠');
+      await town.getByLabel('设施类型').selectOption('斗渠');
+      await town.getByLabel('接替依据').fill('旧渠退役由下游新渠接替');
+      await town.getByLabel('办理说明').fill('登记接替关系');
+      await town.getByRole('button',{name:'登记退役与接替'}).click();
+      await town.getByRole('table',{name:'原席位与接替设施'}).waitFor();
+      const receipt = (await query(origin,'book?id=S001')).data;
+      assert.equal(receipt.review.replaced.length,1);
+      assert.equal(receipt.review.replaced[0].successor.reach,'R01');
+    });
+    await field.phase('新设施日巡与旧址复查',async () => {
+      await mobile.getByRole('button',{name:'读取当前日巡'}).click();
+      await confirmed(mobile,8);
+      await report(mobile,'R01','silt','接替渠首日淤积');
+      await confirmed(mobile,9);
+      assert.equal((await query(origin,'field/A1')).data.rows.some(row => row.reach === 'D02'),false);
+    });
     await desk.phase('打开旧抽查册',async () => {
       await town.goto(origin + '/audit?id=S001');
       await town.getByRole('table',{name:'抽查席位'}).waitFor();
-      assert.deepEqual((await query(origin,'book?id=S001')).data,book);
+      await town.getByRole('table',{name:'原席位与接替设施'}).waitFor();
+      const frozen = (await query(origin,'book?id=S001')).data;
+      assert.deepEqual(frozen.sample,book.sample);
+      assert.deepEqual(frozen.population,book.population);
+      assert.equal(frozen.review.replaced.length,1);
+      assert.equal(frozen.review.replaced[0].seat,'D02');
+      assert.equal(frozen.review.replaced[0].successor.reach,'R01');
+      assert.equal(frozen.review.checked.length,0);
     },true);
     const csv = await desk.phase('按需读冻结证据',async () => {
       await town.getByRole('button',{name:'展开冻结证据'}).click();
@@ -102,17 +131,38 @@ async function scenario(browser,mode) {
       for await (const chunk of await download.createReadStream()) parts.push(chunk);
       return Buffer.concat(parts).toString();
     });
-    await desk.phase('核查席位现场差异',async () => {
-      await town.getByLabel('核查结论').selectOption('mismatch');
-      await town.getByLabel('核查依据').fill('抽查发现闸位与旧现场不同');
-      await town.getByLabel('核查说明').fill('登记抽查异议');
-      await town.getByRole('button',{name:'登记席位核查'}).click();
-      await town.getByRole('table',{name:'席位核查结果'}).getByText('发现差异').waitFor();
+    await desk.phase('核查原址与补抽',async () => {
+      for (const seat of ['D01','D02','X01','X04']) {
+        await town.getByLabel('待核席位').selectOption(seat);
+        await town.getByLabel('原址结论').selectOption(seat === 'D01' ? 'mismatch' : seat === 'D02' ? 'pending' : 'confirmed');
+        await town.getByLabel('现场水位').fill('20');
+        await town.getByLabel('核查依据').fill(seat === 'D01' ? '抽查发现闸位与旧现场不同' : seat === 'D02' ? '原渠已拆除，原观察待补' : '抽查复尺与原观察一致');
+        await town.getByLabel('核查说明').fill(seat === 'D01' ? '登记抽查异议' : '按期登记');
+        await town.getByRole('button',{name:'登记原址复查'}).click();
+        await town.locator('main').getByText('尚未复查 ' + (3 - ['D01','D02','X01','X04'].indexOf(seat))).waitFor();
+      }
+      await town.getByRole('table',{name:'席位核查结果'}).getByText('原址有异').waitFor();
+      await town.getByLabel('补抽结论').selectOption('confirmed');
+      await town.getByLabel('现场水位').fill('18');
+      await town.getByLabel('核查依据').fill('接替渠首日通水');
+      await town.getByLabel('核查说明').fill('补抽登记');
+      await town.getByRole('button',{name:'登记接替补抽'}).click();
+      await town.getByRole('table',{name:'本轮结果与覆盖席位'}).getByText('北田新斗渠').waitFor();
+      await town.getByRole('alert').filter({hasText:'原址仍有未解释情况'}).waitFor();
+      await town.getByLabel('核查依据').fill('本轮抽查完成，原址留待澄清');
+      await town.getByLabel('核查说明').fill('抽查结案');
+      await town.getByRole('button',{name:'结案'}).click();
+      await town.getByText('第 0 日结案').waitFor();
     });
     const current = (await query(origin,'field/A1')).data;
-    assert.equal(current.rows.find(row => row.reach === 'D02').state,'clear');
-    assert.equal(current.rows.find(row => row.reach === 'D02').blockers.length,0);
+    assert.equal(current.rows.some(row => row.reach === 'D02'),false);
+    assert.equal(current.rows.find(row => row.reach === 'R01').state,'flagged');
     assert.ok(book.sample.find(row => row.reach === 'D02').basis.includes('C0001'));
+    const review = (await query(origin,'book?id=S001')).data.review;
+    assert.equal(review.closed.day,0);
+    assert.deepEqual(review.closed.unresolved.map(row => row.seat),['D01','D02']);
+    assert.deepEqual(review.unexplained.map(row => row.seat),['D02']);
+    assert.equal(review.results.find(row => row.leg === 'successor').reach,'R01');
     const result = { field:await field.report(), desk:await desk.report(), book, csv };
     assert.deepEqual(result.field.errors,[]);
     assert.deepEqual(result.desk.errors,[]);
@@ -137,6 +187,16 @@ try {
   assert.deepEqual(light.script.values.map(row => row.path),[graph.entry]);
   assert.deepEqual(light.api.values.map(row => row.path),['/api/field/A1']);
   assert.ok(light.script.body < whole.script.body*.65);
+  /* 冷开抽查册：脚本线路 ≤ 24 KiB，单次业务响应 ≤ 9 KiB。 */
+  const KiB = 1024;
+  assert.ok(light.script.wire <= 24*KiB, 'cold script wire ' + light.script.wire);
+  const bookPhase = split.desk.phases.find(row => row.name === '打开旧抽查册');
+  assert.ok(bookPhase.script.body <= 24*KiB, 'book script body ' + bookPhase.script.body);
+  for (const row of split.desk.phases) {
+    for (const asset of row.api.values) assert.ok(asset.body <= 9*KiB,
+      row.name + ' ' + asset.path + ' body ' + asset.body);
+  }
+  assert.ok(split.desk.phases.every(row => !row.overflow));
   const evidence = graph.chunks.find(part => part.modules.includes('portal/book-evidence.js')).file;
   const detailed = split.desk.phases.findIndex(row => row.name === '按需读冻结证据');
   assert.ok(split.desk.phases.slice(0,detailed).every(row => !row.script.values.some(asset => asset.path === evidence)));

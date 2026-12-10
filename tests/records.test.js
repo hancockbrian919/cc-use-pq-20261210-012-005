@@ -109,6 +109,43 @@ test('当前席位核查与原据独立，完整登记后才准结案',() => {
   assert.equal(state.events.at(-1).action,'end');
 });
 
+test('抽查后接替的席位分原址复查与补抽两条结论，换闸不改冻结母体',() => {
+  let state = next(blank(),{ actor:'T1',level:'monthly',finding:'clear',reading:20 });
+  state = draw(state,{ depth:2 });
+  const frozen = manifest(state,'S001',true);
+  state = next(state,{ actor:'C1',action:'replace',from:'D01',name:'东埂下游新闸',kind:'闸门',
+    evidence:'旧闸退役由下游新闸接替' });
+  const linked = manifest(state,'S001');
+  assert.deepEqual(linked.sample,frozen.sample);
+  assert.deepEqual(linked.population,frozen.population);
+  assert.equal(linked.checksum,frozen.checksum);
+  assert.equal(linked.review.replaced.length,1);
+  assert.equal(linked.review.replaced[0].successor.reach,'R01');
+  const grade = (book,fields) => next(book,{ actor:'C1',action:'check',book:'S001',reach:'D01',
+    grade:'confirmed',reading:20,evidence:'现场对照',...fields });
+  state = grade(state,{ grade:'pending',evidence:'原渠已拆，原观察待补' });
+  assert.throws(() => grade(state,{ leg:'successor',grade:'confirmed',reading:3 }),{ code:'water' });
+  const done = grade(grade(grade(grade(state,{ leg:'successor',grade:'confirmed',reading:18 }),
+    { reach:'D02',grade:'confirmed' }),{ reach:'X01',grade:'confirmed' }),
+    { reach:'X04',grade:'confirmed' });
+  const review = manifest(done,'S001').review;
+  assert.equal(review.totals.pending,1);
+  assert.equal(review.totals.confirmed,3);
+  assert.equal(review.successor.confirmed,1);
+  assert.equal(review.unexplained.length,1);
+  assert.equal(review.unexplained[0].seat,'D01');
+  assert.equal(review.unexplained[0].successor.reach,'R01');
+  assert.deepEqual(review.results.map(row => row.leg),['original','successor','original','original','original']);
+  state = next(done,{ actor:'C1',action:'end',book:'S001',evidence:'本轮结束' });
+  const closed = manifest(state,'S001').review;
+  assert.equal(closed.closed.day,0);
+  assert.deepEqual(closed.closed.unresolved.map(row => row.seat),['D01']);
+  state = next(state,{ actor:'C1',action:'replace',from:'X01',name:'西渠新进口',kind:'引水口',
+    evidence:'旧进口退役' });
+  assert.equal(manifest(state,'S001').review.replaced.length,1);
+  assert.equal(manifest(state,'S001').checksum,frozen.checksum);
+});
+
 test('CSV 保留原依据中的引号以及带有公式前缀的普通文字',() => {
   const state = draw(next(blank(),{ actor:'T1',level:'monthly',evidence:'=井"边"' }));
   const csv = download(state,'S001');

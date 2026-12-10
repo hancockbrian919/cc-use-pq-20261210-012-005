@@ -1,4 +1,4 @@
-import { indexed, reaches } from './network.js';
+import { facilityOf, facilitiesOf } from './network.js';
 import { cadence, restrictions } from './status.js';
 
 function workload(record, day) {
@@ -20,7 +20,8 @@ function summaryByVillage(state, day, cases, network) {
     groups.set(location.village,stats);
   }
   for (const item of cases) {
-    const group = groups.get(indexed[item.reach].village);
+    const group = groups.get(facilityOf(state, item.reach)?.village);
+    if (!group) continue;
     group[workload(item,day)]++;
     if (item.phase !== 'closed') group.unresolved++;
     if (item.phase === 'test' && !restrictions(state,item.reach)
@@ -30,7 +31,7 @@ function summaryByVillage(state, day, cases, network) {
 }
 
 export function maintenance(state, day = state.day) {
-  const traced = reaches.map(row => ({
+  const traced = facilitiesOf(state).filter(row => !Object.hasOwn(state.retired, row.id)).map(row => ({
     id:row.id, name:row.name, village:row.village, upstream:row.upstream,
     monthly:cadence(state,row,'monthly',day).state,
     daily:cadence(state,row,'daily',day).state,

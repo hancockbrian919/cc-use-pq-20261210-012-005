@@ -1,13 +1,23 @@
 import { action, choose, field, grid, node, notice } from './widgets.js';
 import { encode, load } from './client.js';
+import { responsibilityOf } from './book-seat.js';
 
-function frozenDetails(spot) {
-  return node('article',{},node('h3',{},spot.name),
-    spot.observation
+function frozenDetails(spot, selected, holder) {
+  const name = selected === spot.reach ? spot.name : spot.successor.name;
+  const role = selected === spot.reach ? '原席位' : '接替设施';
+  const frozen = selected === spot.reach
+    ? (spot.observation
       ? node('p',{},'冻结月排第 ' + spot.observation.seq + ' 版 · ' + spot.observation.evidence)
-      : node('p',{},'冻结时尚无本月观察。'),
-    spot.blocked.length ? node('ul',{},spot.blocked.map(row =>
-      node('li',{},row.case + ' · ' + row.evidence))) : null);
+      : node('p',{},'冻结时尚无本月观察。'))
+    : node('p',{},'第 ' + spot.successor.day + ' 日登记接替 · ' + spot.successor.reason);
+  const open = selected === spot.reach && spot.frozen?.length
+    ? node('ul',{},spot.frozen.map(row => node('li',{},row.id + ' · ' + row.phase + '（冻结时在办）')))
+    : null;
+  return node('article',{},node('h3',{},name + ' · ' + role),
+    node('p',{class:'quiet'},'责任主体 ' + holder),
+    frozen,
+    spot.blocked.length && selected === spot.reach ? node('ul',{},spot.blocked.map(row =>
+      node('li',{},row.case + ' · ' + row.evidence))) : null,open);
 }
 function table(data) {
   return grid('冻结版本前的设施原据',['版次','现场日','岗','动作','记录'],
@@ -17,7 +27,11 @@ function table(data) {
 export async function showEvidence(slot, brief, signal) {
   const book = await load('frozen-evidence?' + encode({ id:brief.id }),signal);
   if (signal.aborted) return;
-  const select = choose('reach',book.details.map(row => [row.reach,row.name]));
+  const options = book.details.flatMap(spot => [
+    [spot.reach,spot.name + '（原席位）'],
+    ...(spot.successor ? [[spot.successor.reach,spot.successor.name + '（接替）']] : []),
+  ]);
+  const select = choose('reach',options);
   const details = node('div');
   const next = action('下一页原据');
   let sequence = 0;
@@ -26,13 +40,14 @@ export async function showEvidence(slot, brief, signal) {
 
   async function fetchPage(after) {
     const current = ++sequence;
-    const reach = select.value;
-    const result = await load('events?' + encode({ reach, version:book.inspectedThrough, after, take:8 }),signal);
+    const selected = select.value;
+    const result = await load('events?' + encode({ reach:selected, version:book.inspectedThrough, after, take:8 }),signal);
     if (signal.aborted || current !== sequence) return;
-    const spot = book.details.find(row => row.reach === reach);
+    const spot = book.details.find(row => row.reach === selected || row.successor?.reach === selected);
     collected = after ? [...collected,...result.page] : result.page;
     cursor = result.next;
-    details.replaceChildren(frozenDetails(spot),collected.length ? table(collected) : notice('无额外记录。'));
+    details.replaceChildren(frozenDetails(spot,selected,responsibilityOf(spot,selected)),
+      collected.length ? table(collected) : notice('无额外记录。'));
     next.hidden = cursor === null;
   }
   async function update(after) {
@@ -43,7 +58,7 @@ export async function showEvidence(slot, brief, signal) {
     } finally { next.disabled = false; }
   }
   select.addEventListener('change',() => update(0));
-  next.addEventListener('click',() => cursor !== null && update(cursor));
+  next.addEventListener('click', () => cursor !== null && update(cursor));
   slot.replaceChildren(field('抽查设施',select),details,next);
   await update(0);
 }

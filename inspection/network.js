@@ -17,6 +17,58 @@ export const reaches = [
 ];
 
 export const indexed = Object.fromEntries(reaches.map(row => [row.id, row]));
+
+/* 在用设施：静态渠系叠加接替设施，减去已退役设施。 */
+export function facilitiesOf(state) {
+  const added = Object.values(state?.facilities ?? {});
+  return [...reaches, ...added].map(row => ({ ...row,
+    upstream: state?.upstream?.[row.id] ?? row.upstream }));
+}
+export function facilityOf(state, id) {
+  return facilitiesOf(state).find(row => row.id === id) ?? null;
+}
+export function activeFacilities(state, version = Infinity) {
+  const gone = state?.retired ?? {};
+  return facilitiesOf(state).filter(row => {
+    if (row.since && row.since > version) return false;
+    const closed = gone[row.id];
+    return !(closed && closed.seq <= version);
+  });
+}
+export function facilityIndex(state, version = Infinity) {
+  return Object.fromEntries(activeFacilities(state, version).map(row => [row.id, row]));
+}
+/* 按冻结版本回放上游：退役与加入都只在对应版本之后生效。 */
+export function chainAt(state, id, version) {
+  const index = facilityIndex(state, version);
+  const parents = [];
+  let step = index[id];
+  while (step?.upstream && index[step.upstream]) {
+    step = index[step.upstream];
+    parents.push(step.id);
+  }
+  return parents;
+}
+export function chainOf(state, id) {
+  const index = facilityIndex(state);
+  const parents = [];
+  let step = index[id];
+  while (step?.upstream && index[step.upstream]) {
+    step = index[step.upstream];
+    parents.push(step.id);
+  }
+  return parents;
+}
+export function wardenOf(state, id) {
+  const reach = facilityOf(state, id);
+  return reach ? Object.entries(holders).find(([, user]) => user.village === reach.village)?.[0] ?? null : null;
+}
+export function responsibility(state, id) {
+  const reach = facilityOf(state, id);
+  const actor = wardenOf(state, id);
+  return { reach: reach?.id ?? id, name: reach?.name ?? null, village: reach?.village ?? null,
+    actor, holder: actor ? holders[actor].name : null };
+}
 export const issues = {
   silt: { label: '淤堵', interrupts: true, needs: '疏通后水深记录' },
   gate: { label: '闸门故障', interrupts: true, needs: '启闭行程记录' },
@@ -30,7 +82,8 @@ export const clocks = {
   monthly: { name: '镇级月排', interval: 30 },
 };
 export const journalLabels = {
-  observe: '登记巡查', assign: '安排维修', repair: '提交实修', verify: '现场复验', sample: '冻结抽查', check:'登记抽查核验', end:'抽查结案',
+  observe: '登记巡查', assign: '安排维修', repair: '提交实修', verify: '现场复验', sample: '冻结抽查',
+  replace: '登记设施替换', check:'登记抽查核验', end:'抽查结案', settle:'登记原址澄清',
 };
 
 export function chain(id) {

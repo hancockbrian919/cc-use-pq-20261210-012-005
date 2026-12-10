@@ -33,6 +33,7 @@ function dayBody(data) {
   if (!remark) return notice(data.elapsed ? '该日没有本岗记录。' : '该日尚未到期。');
   const text = remark.reading === null ? '无现场读数' : '水位 ' + remark.reading + ' 厘米';
   return node('article',{},node('h3',{},data.name + ' · 第 ' + data.day + ' 日'),
+    node('p',{class:'quiet'},'设施 ' + data.reach + ' · 村 ' + data.village),
     node('p',{},coverageLabels[data.status] + ' · ' + text),
     node('p',{},remark.evidence),node('p',{},remark.note),node('p',{class:'quiet'},'观察版次 ' + remark.seq),
     remark.case ? node('p',{},'当日关联案卷 ' + remark.case) : null);

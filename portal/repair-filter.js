@@ -19,7 +19,7 @@ export function repairFilter(model) {
         || a.id.localeCompare(b.id));
     feedback.textContent = '此范围 ' + rows.length + ' 份案卷';
     const body = rows.map(item => [
-      item.name, item.village, jump(item.id,'/case?id='+item.id),
+      item.name + (item.retired ? '（已退役）' : ''), item.village, jump(item.id,'/case?id='+item.id),
       item.issueLabel, item.status, item.late ? '已超期 · ' + item.deadline : item.deadline, item.attempts.length,
     ]);
     tableSlot.replaceChildren(body.length

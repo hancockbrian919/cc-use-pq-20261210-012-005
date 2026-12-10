@@ -8,7 +8,7 @@ import { exportCalendar } from '../inspection/workload-export.js';
 import { maintenance } from '../inspection/maintenance.js';
 import { Denied, need } from './rules.js';
 import { openBook } from './storage.js';
-import { caseDetails, catalogs, download, events, fieldHistory, manifest, patrol, town } from './views.js';
+import { caseDetails, catalogs, download, events, facilities, fieldHistory, manifest, patrol, town } from './views.js';
 
 const front = /^\/(?:field\/[AB]1|town|audit|case|coordination|calendar)?$/;
 const script = /^\/chunks\/[a-zA-Z0-9_-]+\.js$/;
@@ -66,6 +66,8 @@ function query(book, req, res, path, params) {
   if (path === '/api/town') return send(res, town(state, number(params,'day')));
   if (path === '/api/case') return send(res, caseDetails(state, id));
   if (path === '/api/books') return send(res, { revision: state.revision, day: state.day, books: catalogs(state) });
+  if (path === '/api/facilities') return send(res, { revision: state.revision, day: state.day,
+    facilities: facilities(state) });
   if (path === '/api/book') return send(res, manifest(state,id));
   if (path === '/api/frozen-evidence') return send(res, manifest(state,id,true));
   if (path === '/api/book.csv') return send(res, download(state,id), 200, 'text/csv',
